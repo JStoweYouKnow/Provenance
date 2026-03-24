@@ -1,0 +1,56 @@
+@import "../../node_modules/tailwindcss/index.css";
+
+@theme {
+  --color-bg: var(--color-bg);
+  --color-bg-2: var(--color-bg-2);
+  --color-text: var(--color-text);
+  --color-muted: var(--color-muted);
+  --color-hint: var(--color-hint);
+  --color-border: var(--color-border);
+  --color-accent: var(--color-accent);
+}
+
+:root {
+  --color-bg: #fdfdfd;
+  --color-bg-2: #f4f4f4;
+  --color-text: #1a1a1a;
+  --color-muted: #595959;
+  --color-hint: #8c8c8c;
+  --color-border: #e0e0e0;
+  --color-accent: #1D9E75;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-bg: #0a0a0a;
+    --color-bg-2: #141414;
+    --color-text: #f0f0f0;
+    --color-muted: #999999;
+    --color-hint: #5e5e5e;
+    --color-border: #2e2e2e;
+    --color-accent: #1D9E75;
+  }
+}
+
+body {
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-family: Arial, Helvetica, sans-serif;
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+@keyframes blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0; }
+}
+
+@keyframes fade {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.animate-fade {
+  animation: fade 0.4s ease-out forwards;
+}
