@@ -1,24 +1,75 @@
 "use client";
 
 import { useState } from "react";
-import type { ProvenanceReport } from "@/app/lib/types";
-import { CheckCircle2, AlertTriangle, HelpCircle, ShieldAlert, ChevronLeft, Fingerprint, Database, Tags, RefreshCw } from "lucide-react";
+import type { ProvenanceReport, TechnicalProfile } from "@/app/lib/types";
+import { CheckCircle2, AlertTriangle, HelpCircle, ShieldAlert, ChevronLeft, Fingerprint, MessageSquareQuote, Clock } from "lucide-react";
 
-export function ProvenanceReportView({ report, onReset }: { report: ProvenanceReport; onReset: () => void }) {
-  const [activeTab, setActiveTab] = useState<"summary" | "metadata" | "c2pa">("summary");
+function formatWhen(isoOrRaw: string): string {
+  const d = new Date(isoOrRaw);
+  if (!Number.isNaN(d.getTime())) {
+    return d.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+  }
+  return isoOrRaw;
+}
+
+function truncateHash(hex: string): string {
+  if (hex.length <= 20) return hex;
+  return `${hex.slice(0, 10)}…${hex.slice(-8)}`;
+}
+
+function technicalRows(technical: TechnicalProfile | undefined): [string, string][] {
+  if (!technical) return [];
+  const labels: Record<string, string> = {
+    majorBrand: "Major brand",
+    compatibleBrands: "Compatible brands",
+    compressorId: "Compressor / codec ID",
+    videoProfile: "Profile",
+    bitDepth: "Bit depth",
+    colorPrimaries: "Color primaries",
+    transferCharacteristics: "Transfer characteristics",
+    matrixCoefficients: "Matrix coefficients",
+    colorSpace: "Color space",
+    chromaSubsampling: "Chroma subsampling",
+    audioFormat: "Audio format",
+    audioSampleRate: "Audio sample rate",
+    audioChannels: "Audio channels",
+    fieldOrder: "Field order",
+  };
+  return (Object.entries(technical) as [keyof typeof labels, string | number | undefined][])
+    .filter(([, v]) => v !== undefined && v !== null && v !== "")
+    .map(([k, v]) => [labels[k] ?? k, String(v)]);
+}
+
+export type ReportTab = "summary" | "metadata" | "c2pa" | "timeline";
+
+type ProvenanceReportViewProps = {
+  report: ProvenanceReport;
+  onReset: () => void;
+  /** When both are set, tab state is controlled by the parent (e.g. outline in the panel sidebar). */
+  activeTab?: ReportTab;
+  onTabChange?: (tab: ReportTab) => void;
+};
+
+export function ProvenanceReportView({ report, onReset, activeTab: controlledTab, onTabChange }: ProvenanceReportViewProps) {
+  const [internalTab, setInternalTab] = useState<ReportTab>("summary");
+  const controlled = controlledTab !== undefined && onTabChange !== undefined;
+  const activeTab = controlled ? controlledTab : internalTab;
+  const setActiveTab = controlled ? onTabChange : setInternalTab;
 
   const getVerdictInfo = () => {
     switch (report.verdict) {
       case "ai-confirmed":
-        return { icon: AlertTriangle, color: "#E53935", bg: "#FFEBEE", text: "AI Generated (Confirmed)" };
+        return { icon: AlertTriangle, color: "#f85149", bg: "rgba(248, 81, 73, 0.14)", text: "AI Generated (Confirmed)" };
       case "ai-probable":
-        return { icon: AlertTriangle, color: "#FB8C00", bg: "#FFF3E0", text: "Likely AI Generated" };
+        return { icon: AlertTriangle, color: "#d29922", bg: "rgba(210, 153, 34, 0.14)", text: "Likely AI Generated" };
       case "ai-possible":
-        return { icon: HelpCircle, color: "#FDD835", bg: "#FFFDE7", text: "Possibly AI Generated" };
+        return { icon: HelpCircle, color: "#e3b341", bg: "rgba(227, 179, 65, 0.12)", text: "Possibly AI Generated" };
+      case "inconclusive":
+        return { icon: HelpCircle, color: "#8b949e", bg: "rgba(139, 148, 158, 0.14)", text: "Inconclusive" };
       case "human":
-        return { icon: CheckCircle2, color: "#43A047", bg: "#E8F5E9", text: "Human Originated" };
+        return { icon: CheckCircle2, color: "#3fb950", bg: "rgba(63, 185, 80, 0.14)", text: "Human Originated" };
       default:
-        return { icon: HelpCircle, color: "var(--color-muted)", bg: "var(--color-bg-2)", text: "Unknown Origin" };
+        return { icon: HelpCircle, color: "var(--ide-fg-muted)", bg: "var(--ide-list-active)", text: "Unknown Origin" };
     }
   };
 
@@ -26,21 +77,31 @@ export function ProvenanceReportView({ report, onReset }: { report: ProvenanceRe
   const Icon = vInfo.icon;
 
   return (
-    <div className="animate-fade">
-      <button 
-        onClick={onReset}
-        className="mb-6 flex items-center gap-1.5 text-[13px] font-medium transition-colors hover:opacity-80"
-        style={{ color: "var(--color-muted)" }}
+    <div className="animate-fade flex flex-col h-full min-h-0 -m-0 md:-m-0 border-t border-[var(--ide-border)]">
+      <div
+        className="shrink-0 flex items-center gap-2 px-3 py-2 border-b font-mono-ide text-[12px]"
+        style={{ borderColor: "var(--ide-border)", background: "var(--ide-tab-bar)" }}
       >
-        <ChevronLeft size={16} />
-        Analyze another video
-      </button>
+        <button
+          type="button"
+          onClick={onReset}
+          className="flex items-center gap-1 px-2 py-1 rounded-sm border transition-colors hover:opacity-90"
+          style={{
+            borderColor: "var(--ide-border)",
+            background: "var(--ide-list-hover)",
+            color: "var(--ide-fg-muted)",
+          }}
+        >
+          <ChevronLeft size={14} />
+          Close
+        </button>
+        <span style={{ color: "var(--ide-fg-dim)" }}>/</span>
+        <span className="truncate" style={{ color: "var(--ide-fg)" }}>
+          {report.filename}
+        </span>
+      </div>
 
-      {/* Main Card */}
-      <div 
-        className="rounded-2xl border overflow-hidden mb-6"
-        style={{ borderColor: "var(--color-border)", background: "var(--color-bg)" }}
-      >
+      <div className="ide-editor-surface border-t-0 rounded-b-sm overflow-hidden mb-0 flex flex-col flex-1 min-h-0">
         <div className="p-6 border-b" style={{ borderColor: "var(--color-border)" }}>
           <div className="flex flex-col md:flex-row md:items-start justify-between mb-4 gap-4">
             <div>
@@ -73,8 +134,24 @@ export function ProvenanceReportView({ report, onReset }: { report: ProvenanceRe
             </div>
             <div className="hidden sm:block w-px h-4" style={{ background: "var(--color-border)" }} />
             <div className="flex items-center gap-1.5">
+              <span className="opacity-70">Evidence:</span>
+              <span className="font-medium capitalize" style={{ color: "var(--color-text)" }}>{report.evidenceQuality}</span>
+            </div>
+            <div className="hidden sm:block w-px h-4" style={{ background: "var(--color-border)" }} />
+            <div className="flex items-center gap-1.5">
               <span className="opacity-70">File:</span>
               <span className="font-medium truncate max-w-[150px]" title={report.filename} style={{ color: "var(--color-text)" }}>{report.filename}</span>
+            </div>
+            <div className="hidden sm:block w-px h-4" style={{ background: "var(--color-border)" }} />
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span className="opacity-70 shrink-0">SHA-256:</span>
+              <span
+                className="font-mono text-[12px] font-medium truncate max-w-[min(100%,14rem)]"
+                title={report.contentSha256}
+                style={{ color: "var(--color-text)" }}
+              >
+                {truncateHash(report.contentSha256)}
+              </span>
             </div>
             <div className="hidden sm:block w-px h-4" style={{ background: "var(--color-border)" }} />
             <div className="flex items-center gap-1.5">
@@ -82,7 +159,79 @@ export function ProvenanceReportView({ report, onReset }: { report: ProvenanceRe
               <span className="font-medium" style={{ color: "var(--color-text)" }}>{report.fileSize}</span>
             </div>
           </div>
+
+          {report.consistencyWarnings.length > 0 && (
+            <div className="mt-4 space-y-2">
+              {report.consistencyWarnings.map((w, i) => (
+                <p
+                  key={i}
+                  className="text-[13px] rounded-sm px-3 py-2 border font-mono-ide"
+                  style={{
+                    background: w.level === "warning" ? "rgba(210, 153, 34, 0.12)" : "var(--ide-list-active)",
+                    borderColor: w.level === "warning" ? "rgba(210, 153, 34, 0.35)" : "var(--ide-border)",
+                    color: w.level === "warning" ? "#e3b341" : "var(--ide-fg-muted)",
+                  }}
+                >
+                  <span className="font-semibold mr-1">{w.level === "warning" ? "Warning:" : "Note:"}</span>
+                  {w.text}
+                </p>
+              ))}
+            </div>
+          )}
+
+          {(report.evidenceSummary.familyCount > 0 || report.evidenceSummary.c2paAnchored) && (
+            <p className="text-[12px] mt-3 leading-relaxed" style={{ color: "var(--color-hint)" }}>
+              {report.evidenceSummary.c2paAnchored && (
+                <span>C2PA anchored. </span>
+              )}
+              {report.evidenceSummary.familyCount > 0 && (
+                <span>
+                  Signal families: {report.evidenceSummary.families.join(", ")}
+                  {report.evidenceSummary.strongestTagWeight > 0 && (
+                    <span> · strongest tag weight {report.evidenceSummary.strongestTagWeight}</span>
+                  )}
+                </span>
+              )}
+            </p>
+          )}
+
+          {report.verdict === "inconclusive" && (
+            <p className="text-[13px] mt-3 rounded-lg px-3 py-2" style={{ background: "var(--color-bg-2)", color: "var(--color-muted)" }}>
+              Not enough independent evidence for a strong attribution — result is intentionally conservative. Re-export or social compression often strips metadata.
+            </p>
+          )}
         </div>
+
+        {/* Detected Prompt */}
+        {report.detectedPrompt && (
+          <div className="p-6 border-b" style={{ borderColor: "var(--color-border)" }}>
+            <h3 className="text-[13px] font-medium mb-2 flex items-center gap-2" style={{ color: "var(--color-muted)" }}>
+              <MessageSquareQuote size={15} style={{ color: "var(--color-accent)" }} />
+              Generation Prompt
+              <span
+                className="text-[11px] px-2 py-0.5 rounded-full"
+                style={{
+                  background: report.detectedPrompt.confidence === "high" ? "#E8F5E9" : report.detectedPrompt.confidence === "medium" ? "#FFF8E1" : "var(--color-bg-2)",
+                  color: report.detectedPrompt.confidence === "high" ? "#2E7D32" : report.detectedPrompt.confidence === "medium" ? "#F57F17" : "var(--color-muted)",
+                }}
+              >
+                {report.detectedPrompt.confidence} confidence
+              </span>
+            </h3>
+            <blockquote
+              className="text-[14px] leading-relaxed pl-4 border-l-2 italic"
+              style={{
+                color: "var(--color-text)",
+                borderColor: "var(--color-accent)",
+              }}
+            >
+              &ldquo;{report.detectedPrompt.text}&rdquo;
+            </blockquote>
+            <p className="text-[12px] mt-2" style={{ color: "var(--color-hint)" }}>
+              Found in {report.detectedPrompt.source}
+            </p>
+          </div>
+        )}
 
         {/* Signals */}
         <div className="p-6 bg-[var(--color-bg-2)]">
@@ -101,11 +250,26 @@ export function ProvenanceReportView({ report, onReset }: { report: ProvenanceRe
                   borderLeftWidth: sig.level === "high" || sig.level === "clear" ? "4px" : "1px"
                 }}
               >
-                <div className="flex items-start justify-between gap-4">
+                <div className="flex items-start justify-between gap-4 flex-wrap">
                   <span style={{ color: "var(--color-text)" }}>{sig.text}</span>
-                  <span className="text-[11px] px-2 py-0.5 rounded-full whitespace-nowrap" style={{ background: "var(--color-bg-2)", color: "var(--color-muted)" }}>
-                    {sig.source}
-                  </span>
+                  <div className="flex items-center gap-1.5 flex-wrap justify-end">
+                    {sig.weight != null && (
+                      <span
+                        className="text-[11px] px-2 py-0.5 rounded-full font-medium"
+                        style={{ background: "rgba(63, 185, 80, 0.15)", color: "#3fb950" }}
+                      >
+                        weight {sig.weight}
+                      </span>
+                    )}
+                    {sig.signalFamily && (
+                      <span className="text-[11px] px-2 py-0.5 rounded-full" style={{ background: "var(--color-bg-2)", color: "var(--color-hint)" }}>
+                        {sig.signalFamily}
+                      </span>
+                    )}
+                    <span className="text-[11px] px-2 py-0.5 rounded-full whitespace-nowrap" style={{ background: "var(--color-bg-2)", color: "var(--color-muted)" }}>
+                      {sig.source}
+                    </span>
+                  </div>
                 </div>
               </div>
             ))}
@@ -116,25 +280,21 @@ export function ProvenanceReportView({ report, onReset }: { report: ProvenanceRe
         </div>
       </div>
 
-      {/* Tabs */}
-      <div className="flex gap-4 mb-4 border-b hide-scrollbar overflow-x-auto" style={{ borderColor: 'var(--color-border)' }}>
-        {(["summary", "metadata", "c2pa"] as const).map(tab => (
+      <div className="ide-tab-strip shrink-0">
+        {(["summary", "metadata", "c2pa", "timeline"] as const).map((tab) => (
           <button
             key={tab}
+            type="button"
+            className="ide-tab"
+            data-active={activeTab === tab ? "true" : "false"}
             onClick={() => setActiveTab(tab)}
-            className={`px-1 py-2 text-[14px] font-medium capitalize border-b-2 transition-colors whitespace-nowrap ${
-              activeTab === tab 
-                ? "border-[var(--color-accent)] text-[var(--color-text)]" 
-                : "border-transparent text-[var(--color-muted)] hover:text-[var(--color-text)] hover:border-[var(--color-border)]"
-            }`}
           >
-            {tab}
+            {tab === "timeline" ? "Timeline" : tab}
           </button>
         ))}
       </div>
 
-      {/* Tab Content */}
-      <div className="py-2">
+      <div className="flex-1 overflow-y-auto min-h-0 px-4 py-3 font-mono-ide text-[12px]">
         {activeTab === "summary" && (
           <div className="space-y-6 animate-fade">
             {report.alternatives && report.alternatives.length > 0 ? (
@@ -159,13 +319,37 @@ export function ProvenanceReportView({ report, onReset }: { report: ProvenanceRe
         )}
 
         {activeTab === "metadata" && (
-          <div className="animate-fade">
-            {Object.keys(report.metadata).filter(k => k !== "raw" && report.metadata[k as keyof typeof report.metadata] != null && report.metadata[k as keyof typeof report.metadata] !== "").length > 0 ? (
-             <div className="overflow-x-auto rounded-xl border" style={{ borderColor: "var(--color-border)" }}>
+          <div className="animate-fade space-y-6">
+            {technicalRows(report.metadata.technical).length > 0 && (
+              <div>
+                <h3 className="text-[13px] font-medium mb-3 uppercase tracking-wider" style={{ color: "var(--color-hint)" }}>Technical / encoding</h3>
+                <div className="overflow-x-auto rounded-xl border" style={{ borderColor: "var(--color-border)" }}>
+                  <table className="w-full text-left text-[13px] border-collapse">
+                    <tbody className="divide-y" style={{ borderColor: "var(--color-border)" }}>
+                      {technicalRows(report.metadata.technical).map(([label, val], i) => (
+                        <tr key={label} style={{ background: i % 2 === 0 ? "var(--color-bg)" : "var(--color-bg-2)" }}>
+                          <td className="p-3 font-medium w-1/3 border-r" style={{ color: "var(--color-muted)", borderColor: "var(--color-border)" }}>{label}</td>
+                          <td className="p-3 break-all" style={{ color: "var(--color-text)" }}>{val}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
+            {Object.keys(report.metadata).filter((k) => {
+              if (k === "raw" || k === "technical") return false;
+              const v = report.metadata[k as keyof typeof report.metadata];
+              return v != null && v !== "";
+            }).length > 0 ? (
+             <div>
+               <h3 className="text-[13px] font-medium mb-3 uppercase tracking-wider" style={{ color: "var(--color-hint)" }}>Summary fields</h3>
+               <div className="overflow-x-auto rounded-xl border" style={{ borderColor: "var(--color-border)" }}>
                <table className="w-full text-left text-[13px] border-collapse">
                  <tbody className="divide-y" style={{ borderColor: "var(--color-border)" }}>
                    {Object.entries(report.metadata)
-                     .filter(([k, v]) => k !== "raw" && v !== undefined && v !== null && v !== "")
+                     .filter(([k, v]) => k !== "raw" && k !== "technical" && v !== undefined && v !== null && v !== "")
                      .map(([k, v], i) => (
                      <tr key={k} style={{ background: i % 2 === 0 ? "var(--color-bg)" : "var(--color-bg-2)" }}>
                        <td className="p-3 font-medium w-1/3 border-r" style={{ color: "var(--color-muted)", borderColor: "var(--color-border)" }}>{k}</td>
@@ -175,8 +359,11 @@ export function ProvenanceReportView({ report, onReset }: { report: ProvenanceRe
                  </tbody>
                </table>
              </div>
+             </div>
             ) : (
-             <p className="text-[13px]" style={{ color: "var(--color-muted)" }}>No visible high-level metadata tags.</p>
+             technicalRows(report.metadata.technical).length === 0 ? (
+               <p className="text-[13px]" style={{ color: "var(--color-muted)" }}>No visible high-level metadata tags.</p>
+             ) : null
             )}
           </div>
         )}
@@ -202,6 +389,59 @@ export function ProvenanceReportView({ report, onReset }: { report: ProvenanceRe
                     <p className="text-[14px] font-medium" style={{ color: "var(--color-text)" }}>{report.c2pa.claimGenerator || "Unknown"}</p>
                   </div>
                 </div>
+
+                {report.c2pa.validationStatus && report.c2pa.validationStatus.length > 0 && (
+                  <div>
+                    <p className="text-[12px] uppercase font-semibold mb-2" style={{ color: "var(--color-hint)" }}>Validation status</p>
+                    <ul className="space-y-2 text-[13px]">
+                      {report.c2pa.validationStatus.map((v, i) => (
+                        <li key={i} className="rounded-lg p-3 border" style={{ borderColor: "var(--color-border)", background: "var(--color-bg-2)" }}>
+                          <span className="font-mono text-[12px]" style={{ color: "var(--color-text)" }}>{v.code}</span>
+                          {v.explanation && (
+                            <p className="mt-1" style={{ color: "var(--color-muted)" }}>{v.explanation}</p>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                {report.c2pa.actions && report.c2pa.actions.length > 0 && (
+                  <div>
+                    <p className="text-[12px] uppercase font-semibold mb-2" style={{ color: "var(--color-hint)" }}>Claimed actions</p>
+                    <div className="flex flex-wrap gap-2">
+                      {report.c2pa.actions.map((a, i) => (
+                        <span key={i} className="text-[12px] px-2 py-1 rounded-md border" style={{ borderColor: "var(--color-border)", color: "var(--color-text)" }}>{a}</span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {report.c2pa.assertionDetails && report.c2pa.assertionDetails.length > 0 && (
+                  <div>
+                    <p className="text-[12px] uppercase font-semibold mb-2" style={{ color: "var(--color-hint)" }}>Assertions</p>
+                    <div className="overflow-x-auto rounded-xl border" style={{ borderColor: "var(--color-border)" }}>
+                      <table className="w-full text-left text-[12px] border-collapse">
+                        <thead>
+                          <tr style={{ background: "var(--color-bg-2)" }}>
+                            <th className="p-2 border-b font-medium" style={{ color: "var(--color-muted)", borderColor: "var(--color-border)" }}>Label</th>
+                            <th className="p-2 border-b font-medium" style={{ color: "var(--color-muted)", borderColor: "var(--color-border)" }}>Kind</th>
+                            <th className="p-2 border-b font-medium" style={{ color: "var(--color-muted)", borderColor: "var(--color-border)" }}>Summary</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y" style={{ borderColor: "var(--color-border)" }}>
+                          {report.c2pa.assertionDetails.map((row, i) => (
+                            <tr key={i} style={{ background: i % 2 === 0 ? "var(--color-bg)" : "var(--color-bg-2)" }}>
+                              <td className="p-2 align-top font-mono break-all" style={{ color: "var(--color-text)" }}>{row.label}</td>
+                              <td className="p-2 align-top" style={{ color: "var(--color-muted)" }}>{row.kind ?? "—"}</td>
+                              <td className="p-2 align-top break-all whitespace-pre-wrap" style={{ color: "var(--color-text)" }}>{row.summary ?? "—"}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                )}
               </div>
             ) : (
               <div className="p-10 text-center rounded-xl border" style={{ borderColor: "var(--color-border)", background: "var(--color-bg-2)" }}>
@@ -212,7 +452,81 @@ export function ProvenanceReportView({ report, onReset }: { report: ProvenanceRe
             )}
           </div>
         )}
+
+        {activeTab === "timeline" && (
+          <div className="animate-fade space-y-6">
+            <p className="text-[13px] leading-relaxed rounded-lg p-4" style={{ background: "var(--color-bg-2)", color: "var(--color-muted)" }}>
+              <strong style={{ color: "var(--color-text)" }}>How to read this.</strong> Filesystem times are for{" "}
+              <strong>this copy</strong> on the server right after upload or URL fetch. Embedded dates come from the file&apos;s metadata and may
+              differ from when the video was edited; they are not a full edit history.
+            </p>
+
+            <div>
+              <h3 className="text-[13px] font-medium mb-3 flex items-center gap-2" style={{ color: "var(--color-text)" }}>
+                <Clock size={16} style={{ color: "var(--color-accent)" }} />
+                This copy (filesystem)
+              </h3>
+              <div className="overflow-x-auto rounded-xl border" style={{ borderColor: "var(--color-border)" }}>
+                <table className="w-full text-left text-[13px] border-collapse">
+                  <tbody className="divide-y" style={{ borderColor: "var(--color-border)" }}>
+                    <tr style={{ background: "var(--color-bg)" }}>
+                      <td className="p-3 font-medium w-2/5 border-r" style={{ color: "var(--color-muted)", borderColor: "var(--color-border)" }}>Modified (mtime)</td>
+                      <td className="p-3 font-mono" style={{ color: "var(--color-text)" }}>{formatWhen(report.filesystemObserved.modifiedAt)}</td>
+                    </tr>
+                    <tr style={{ background: "var(--color-bg-2)" }}>
+                      <td className="p-3 font-medium border-r" style={{ color: "var(--color-muted)", borderColor: "var(--color-border)" }}>Accessed (atime)</td>
+                      <td className="p-3 font-mono" style={{ color: "var(--color-text)" }}>{formatWhen(report.filesystemObserved.accessedAt)}</td>
+                    </tr>
+                    {report.filesystemObserved.birthtime && (
+                      <tr style={{ background: "var(--color-bg)" }}>
+                        <td className="p-3 font-medium border-r" style={{ color: "var(--color-muted)", borderColor: "var(--color-border)" }}>Birth / created (OS)</td>
+                        <td className="p-3 font-mono" style={{ color: "var(--color-text)" }}>{formatWhen(report.filesystemObserved.birthtime)}</td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div>
+              <h3 className="text-[13px] font-medium mb-3" style={{ color: "var(--color-text)" }}>
+                Embedded dates (metadata + C2PA)
+              </h3>
+              {report.metadataDates.length > 0 ? (
+                <div className="overflow-x-auto rounded-xl border" style={{ borderColor: "var(--color-border)" }}>
+                  <table className="w-full text-left text-[13px] border-collapse">
+                    <thead>
+                      <tr style={{ background: "var(--color-bg-2)" }}>
+                        <th className="p-3 font-medium text-left border-b" style={{ color: "var(--color-muted)", borderColor: "var(--color-border)" }}>Label</th>
+                        <th className="p-3 font-medium text-left border-b" style={{ color: "var(--color-muted)", borderColor: "var(--color-border)" }}>Tag</th>
+                        <th className="p-3 font-medium text-left border-b" style={{ color: "var(--color-muted)", borderColor: "var(--color-border)" }}>Value</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y" style={{ borderColor: "var(--color-border)" }}>
+                      {report.metadataDates.map((row, i) => (
+                        <tr key={`${row.exiftoolKey}-${i}`} style={{ background: i % 2 === 0 ? "var(--color-bg)" : "var(--color-bg-2)" }}>
+                          <td className="p-3 align-top" style={{ color: "var(--color-text)" }}>{row.label}</td>
+                          <td className="p-3 align-top font-mono text-[12px]" style={{ color: "var(--color-muted)" }}>{row.exiftoolKey}</td>
+                          <td className="p-3 break-all" style={{ color: "var(--color-text)" }}>{row.value}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <p className="text-[13px]" style={{ color: "var(--color-muted)" }}>No date/time tags or C2PA signature time found in this file.</p>
+              )}
+            </div>
+          </div>
+        )}
       </div>
+
+      <p
+        className="shrink-0 py-2 px-4 text-[10px] border-t font-mono-ide"
+        style={{ borderColor: "var(--ide-border)", color: "var(--ide-fg-dim)", background: "var(--ide-panel)" }}
+      >
+        // signature-rules v{report.signatureVersion} · no files persisted
+      </p>
     </div>
   );
 }

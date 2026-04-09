@@ -26,9 +26,7 @@ export function UploadZone({ onFile }: { onFile: (file: File) => void }) {
   };
 
   const handleChange = (e: ChangeEvent<HTMLInputElement>) => {
-    console.error("DEBUG: handleChange fired! Files:", e.target.files);
     if (e.target.files && e.target.files.length > 0) {
-      console.error("DEBUG: calling onFile with", e.target.files[0].name);
       onFile(e.target.files[0]);
     }
   };
@@ -38,12 +36,12 @@ export function UploadZone({ onFile }: { onFile: (file: File) => void }) {
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
-      className={`relative rounded-2xl border-2 border-dashed p-10 flex flex-col items-center justify-center transition-all ${
+      className={`relative rounded-sm border-2 border-dashed p-10 flex flex-col items-center justify-center transition-all ide-editor-surface ${
         isDragActive
-          ? "border-accent bg-[var(--color-bg-2)]"
-          : "border-[var(--color-border)] hover:bg-[var(--color-bg-2)]"
+          ? "border-[var(--color-accent)]"
+          : "border-[var(--ide-border)] hover:bg-[var(--ide-list-hover)]"
       }`}
-      style={{ minHeight: "260px" }}
+      style={{ minHeight: "240px", background: "var(--ide-panel)" }}
     >
       <input 
         type="file" 
@@ -56,21 +54,23 @@ export function UploadZone({ onFile }: { onFile: (file: File) => void }) {
       <div
         className="mb-4 rounded-full p-4 flex items-center justify-center transition-transform duration-300"
         style={{
-          background: "var(--color-bg)",
-          color: "var(--color-text)",
-          boxShadow: "0 4px 14px 0 rgba(0,0,0,0.05)",
-          transform: isDragActive ? "scale(1.1)" : "scale(1)",
+          background: "var(--ide-activity-active)",
+          color: "var(--ide-fg)",
+          transform: isDragActive ? "scale(1.06)" : "scale(1)",
         }}
       >
         <UploadCloud size={28} />
       </div>
-      <p className="text-[15px] font-medium mb-1" style={{ color: "var(--color-text)" }}>
+      <p className="text-[14px] font-medium mb-1 font-mono-ide" style={{ color: "var(--ide-fg)" }}>
         {isDragActive ? "Drop video here" : "Upload a video file"}
       </p>
-      <p className="text-[13px]" style={{ color: "var(--color-muted)" }}>
+      <p className="text-[12px] font-mono-ide" style={{ color: "var(--ide-fg-muted)" }}>
         Drag and drop, or click to browse
       </p>
-      <div className="text-[11px] mt-6 px-3 py-1 rounded border opacity-70" style={{ borderColor: 'var(--color-border)', color: 'var(--color-hint)'}}>
+      <div
+        className="text-[11px] mt-6 px-3 py-1 rounded-sm border font-mono-ide opacity-90"
+        style={{ borderColor: "var(--ide-border)", color: "var(--ide-fg-dim)" }}
+      >
         Supports MP4, MOV, WebM, MKV
       </div>
     </div>

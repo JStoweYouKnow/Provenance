@@ -4,6 +4,7 @@ import path from "path";
 import os from "os";
 import { buildReport } from "@/app/lib/provenance-engine";
 import type { AnalyzeResponse } from "@/app/lib/types";
+import { SIGNATURE_DATABASE_VERSION } from "@/app/lib/model-signatures";
 
 export const maxDuration = 60; // 60s timeout for large files
 export const runtime = "nodejs";
@@ -175,6 +176,7 @@ export async function GET(): Promise<NextResponse> {
   return NextResponse.json({
     status: "ok",
     version: "0.1.0",
+    signatureDatabaseVersion: SIGNATURE_DATABASE_VERSION,
     capabilities: {
       fileUpload: true,
       urlAnalysis: true,
@@ -182,6 +184,17 @@ export async function GET(): Promise<NextResponse> {
       exiftool: true,
       maxFileSizeMB: 500,
       supportedFormats: ["mp4", "mov", "webm", "mkv", "avi", "m4v", "mpeg"],
+      reportFields: [
+        "signatureVersion",
+        "evidenceQuality",
+        "evidenceSummary",
+        "verdict",
+        "filesystemObserved",
+        "metadataDates",
+        "contentSha256",
+        "consistencyWarnings",
+        "metadata.technical",
+      ],
     },
   });
 }

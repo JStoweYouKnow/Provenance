@@ -1,5 +1,8 @@
 import type { ModelSignature } from "./types";
 
+/** Bump when tags, weights, or model list change (logged on each report for reproducibility). */
+export const SIGNATURE_DATABASE_VERSION = "1.0.0";
+
 /**
  * MODEL SIGNATURE DATABASE
  *

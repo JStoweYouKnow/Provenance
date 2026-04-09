@@ -11,16 +11,44 @@
  *   buildReport()      → ProvenanceReport
  */
 
-import path from "path";
 import type {
   ProvenanceReport,
   VideoMetadata,
   C2PAManifest,
   DetectionSignal,
+  DetectedPrompt,
   AlternativeModel,
   Verdict,
+  EvidenceSummary,
+  ModelTag,
+  ModelSignature,
+  TechnicalProfile,
 } from "./types";
-import { MODEL_SIGNATURES, HUMAN_INDICATORS } from "./model-signatures";
+import { MODEL_SIGNATURES, HUMAN_INDICATORS, SIGNATURE_DATABASE_VERSION } from "./model-signatures";
+import { getRawValue, familyForRawKey } from "./metadata-keys";
+import { computeEvidenceQuality } from "./evidence-quality";
+import { applyCalibration, pickAiVerdict } from "./provenance-calibration";
+import {
+  buildFilesystemObservation,
+  buildMetadataDateEntries,
+  c2paSignedAtEntry,
+} from "./provenance-timeline";
+import { sha256File } from "./content-hash";
+import { computeConsistencyWarnings } from "./provenance-consistency";
+
+export { getRawValue } from "./metadata-keys";
+export { computeEvidenceQuality } from "./evidence-quality";
+
+function maxScoreForModel(modelSig: ModelSignature): number {
+  const byKey = new Map<string, number>();
+  for (const t of modelSig.tags) {
+    const key = t.rawKey ?? t.field;
+    byKey.set(key, Math.max(byKey.get(key) ?? 0, t.weight));
+  }
+  let sum = 0;
+  for (const w of byKey.values()) sum += w;
+  return sum;
+}
 
 // ─── Metadata Extraction ──────────────────────────────────────────────────────
 
@@ -66,6 +94,28 @@ export async function extractMetadata(filePath: string): Promise<VideoMetadata> 
     const height = tags.ImageHeight as number | undefined;
     const frameRate = tags.VideoFrameRate as number | undefined;
 
+    const audioChRaw = tags.AudioChannels;
+    const audioChannels =
+      typeof audioChRaw === "number" ? audioChRaw : undefined;
+    const bitDepth = tags.BitDepth as number | string | undefined;
+
+    const technical: TechnicalProfile = {
+      majorBrand: get("MajorBrand"),
+      compatibleBrands: get("CompatibleBrands"),
+      compressorId: get("CompressorID") || get("VideoCodecID"),
+      videoProfile: get("Profile") || get("VideoCodecProfile"),
+      bitDepth: bitDepth != null ? String(bitDepth) : undefined,
+      colorPrimaries: get("ColorPrimaries"),
+      transferCharacteristics: get("TransferCharacteristics"),
+      matrixCoefficients: get("MatrixCoefficients"),
+      colorSpace: get("ColorSpace"),
+      chromaSubsampling: get("ChromaSubsampling"),
+      audioFormat: get("AudioFormat") || get("AudioCodec"),
+      audioSampleRate: get("AudioSampleRate") || get("SampleRate"),
+      audioChannels,
+      fieldOrder: get("VideoFieldOrder") || get("FieldOrder"),
+    };
+
     return {
       container: get("FileType"),
       codec: get("VideoCodec") || get("CompressorID"),
@@ -104,6 +154,7 @@ export async function extractMetadata(filePath: string): Promise<VideoMetadata> 
       containerComment: get("Comment"),
       containerEncoder: get("Encoder"),
 
+      technical,
       raw,
     };
   } finally {
@@ -113,9 +164,20 @@ export async function extractMetadata(filePath: string): Promise<VideoMetadata> 
 
 // ─── C2PA Parsing ─────────────────────────────────────────────────────────────
 
+function summarizeAssertionData(data: unknown): string {
+  if (data === null || data === undefined) return "";
+  if (typeof data === "string") return data.length > 180 ? data.slice(0, 180) + "…" : data;
+  if (typeof data === "number" || typeof data === "boolean") return String(data);
+  try {
+    const s = JSON.stringify(data);
+    return s.length > 220 ? s.slice(0, 220) + "…" : s;
+  } catch {
+    return "[non-serializable]";
+  }
+}
+
 export async function checkC2PA(filePath: string): Promise<C2PAManifest> {
   try {
-    // Attempt to import c2pa-node (optional dep)
     const c2pa = await import("c2pa-node").catch(() => null);
     if (!c2pa) {
       return { present: false };
@@ -132,6 +194,20 @@ export async function checkC2PA(filePath: string): Promise<C2PAManifest> {
     const manifest = result.active_manifest;
     const sigInfo = manifest.signature_info;
 
+    const validationStatus = (result.validation_status ?? []).map(
+      (v: { code: string; explanation?: string | null }) => ({
+        code: v.code,
+        explanation: v.explanation ?? undefined,
+      })
+    );
+
+    const assertionDetails =
+      manifest.assertions?.map((a: { label: string; kind?: string; data: unknown }) => ({
+        label: a.label,
+        kind: a.kind != null ? String(a.kind) : undefined,
+        summary: summarizeAssertionData(a.data),
+      })) ?? [];
+
     return {
       present: true,
       issuer: sigInfo?.issuer ?? undefined,
@@ -139,12 +215,13 @@ export async function checkC2PA(filePath: string): Promise<C2PAManifest> {
       signedAt: sigInfo?.time ?? undefined,
       actions: manifest.assertions
         ?.filter((a: { label: string }) => a.label?.includes("c2pa.actions"))
-        ?.flatMap((a: { data: { actions?: Array<{ action: string }> } }) => 
+        ?.flatMap((a: { data: { actions?: Array<{ action: string }> } }) =>
           a.data?.actions?.map((ac: { action: string }) => ac.action) ?? []),
       assertions: manifest.assertions,
+      validationStatus,
+      assertionDetails,
     };
   } catch {
-    // C2PA not present or parse error — not a failure condition
     return { present: false };
   }
 }
@@ -156,6 +233,8 @@ interface ModelScore {
   score: number;
   maxScore: number;
   signals: DetectionSignal[];
+  families: string[];
+  strongestTagWeight: number;
 }
 
 function matchModel(
@@ -163,11 +242,6 @@ function matchModel(
   metadata: VideoMetadata,
   c2pa: C2PAManifest
 ): ModelScore {
-  let score = 0;
-  const maxScore = modelSig.tags.reduce((acc, t) => acc + t.weight, 0);
-  const signals: DetectionSignal[] = [];
-
-  // Inject C2PA issuer into raw for matching
   const rawWithC2PA: Record<string, string> = {
     ...metadata.raw,
   };
@@ -175,12 +249,12 @@ function matchModel(
     rawWithC2PA["C2PA:Issuer"] = c2pa.issuer;
   }
 
-  for (const tag of modelSig.tags) {
-    const value =
-      tag.field === "raw" && tag.rawKey
-        ? rawWithC2PA[tag.rawKey]
-        : undefined;
+  const bestByKey = new Map<string, { weight: number; tag: ModelTag; value: string }>();
 
+  for (const tag of modelSig.tags) {
+    if (tag.field !== "raw" || !tag.rawKey) continue;
+
+    const value = getRawValue(rawWithC2PA, tag.rawKey);
     if (!value) continue;
 
     const pattern =
@@ -188,31 +262,174 @@ function matchModel(
         ? new RegExp(tag.pattern, "i")
         : tag.pattern;
 
-    if (pattern.test(value)) {
-      score += tag.weight;
-      signals.push({
-        level: tag.weight >= 9 ? "high" : tag.weight >= 5 ? "med" : "low",
-        text: tag.description + ".",
-        source: tag.rawKey ?? tag.field,
-        fieldKey: tag.rawKey,
-        fieldValue: value,
-      });
+    if (!pattern.test(value)) continue;
+
+    const key = tag.rawKey;
+    const prev = bestByKey.get(key);
+    if (!prev || tag.weight > prev.weight) {
+      bestByKey.set(key, { weight: tag.weight, tag, value });
     }
   }
 
-  return { modelId: modelSig.id, score, maxScore, signals };
+  let score = 0;
+  const families = new Set<string>();
+  for (const [, hit] of bestByKey) {
+    score += hit.weight;
+    if (hit.tag.rawKey) families.add(familyForRawKey(hit.tag.rawKey));
+  }
+
+  const signals: DetectionSignal[] = [];
+  for (const [, hit] of bestByKey) {
+    const tag = hit.tag;
+    signals.push({
+      level: tag.weight >= 9 ? "high" : tag.weight >= 5 ? "med" : "low",
+      text: tag.description + ".",
+      source: tag.rawKey ?? tag.field,
+      fieldKey: tag.rawKey,
+      fieldValue: hit.value,
+      weight: tag.weight,
+      signalFamily: tag.rawKey ? familyForRawKey(tag.rawKey) : undefined,
+    });
+  }
+
+  const strongestTagWeight =
+    bestByKey.size === 0 ? 0 : Math.max(...[...bestByKey.values()].map((h) => h.weight));
+
+  return {
+    modelId: modelSig.id,
+    score,
+    maxScore: maxScoreForModel(modelSig),
+    signals,
+    families: [...families],
+    strongestTagWeight,
+  };
 }
 
 function humanScore(metadata: VideoMetadata): number {
   let score = 0;
   for (const indicator of HUMAN_INDICATORS) {
-    const val = metadata.raw[indicator.rawKey];
+    const val = getRawValue(metadata.raw, indicator.rawKey);
     if (!val) continue;
     if (indicator.pattern.test(val)) {
       score += indicator.weight;
     }
   }
   return score;
+}
+
+// ─── Prompt Extraction ───────────────────────────────────────────────────────
+
+/**
+ * Known metadata fields where AI tools embed the generation prompt,
+ * ordered by confidence (most reliable first).
+ */
+const PROMPT_FIELDS: { key: string; confidence: DetectedPrompt["confidence"]; source: string }[] = [
+  // C2PA digital source assertions often carry the exact prompt
+  { key: "C2PA:Prompt", confidence: "high", source: "C2PA Assertion" },
+  // Some tools write the prompt into UserComment
+  { key: "UserComment", confidence: "high", source: "EXIF:UserComment" },
+  { key: "EXIF:UserComment", confidence: "high", source: "EXIF:UserComment" },
+  // XMP description is commonly used by Sora, Runway, Pika, etc.
+  { key: "Description", confidence: "medium", source: "XMP:Description" },
+  { key: "XMP:Description", confidence: "medium", source: "XMP:Description" },
+  // ImageDescription is another common EXIF field for prompts
+  { key: "ImageDescription", confidence: "medium", source: "EXIF:ImageDescription" },
+  { key: "EXIF:ImageDescription", confidence: "medium", source: "EXIF:ImageDescription" },
+  // ID3 comment (MP4/video containers)
+  { key: "ID3:Comment", confidence: "medium", source: "ID3:Comment" },
+  { key: "Comment", confidence: "low", source: "Container:Comment" },
+  { key: "Container:Comment", confidence: "low", source: "Container:Comment" },
+  // Subject/keywords may contain prompt fragments
+  { key: "Subject", confidence: "low", source: "XMP:Subject" },
+  { key: "XMP:Subject", confidence: "low", source: "XMP:Subject" },
+  // IPTC caption / special instructions
+  { key: "Caption-Abstract", confidence: "medium", source: "IPTC:Caption-Abstract" },
+  { key: "IPTC:Caption-Abstract", confidence: "medium", source: "IPTC:Caption-Abstract" },
+  { key: "SpecialInstructions", confidence: "low", source: "IPTC:SpecialInstructions" },
+  { key: "IPTC:SpecialInstructions", confidence: "low", source: "IPTC:SpecialInstructions" },
+  // Title field (some tools)
+  { key: "Title", confidence: "low", source: "Container:Title" },
+];
+
+/**
+ * Strings that are clearly not prompts — tool names, boilerplate, etc.
+ */
+const PROMPT_BLACKLIST = [
+  /^synthetic[- ]?media$/i,
+  /^ai[- ]?generated$/i,
+  /^generated by/i,
+  /^made with/i,
+  /^https?:\/\//,
+  /^\d+$/,
+  /^unknown$/i,
+  /^none$/i,
+];
+
+function looksLikePrompt(text: string): boolean {
+  const trimmed = text.trim();
+  // Too short to be a real prompt
+  if (trimmed.length < 8) return false;
+  // Blacklisted boilerplate
+  if (PROMPT_BLACKLIST.some((re) => re.test(trimmed))) return false;
+  return true;
+}
+
+function extractPrompt(
+  metadata: VideoMetadata,
+  c2pa: C2PAManifest,
+  isAiDetected: boolean,
+): DetectedPrompt | null {
+  // 1. Check C2PA assertions for prompt data
+  if (c2pa.present && Array.isArray(c2pa.assertions)) {
+    for (const assertion of c2pa.assertions as Array<{ label?: string; data?: Record<string, unknown> }>) {
+      // c2pa.actions assertions may contain a "digitalSourceType" with prompt
+      const actions = assertion.data?.actions;
+      if (Array.isArray(actions)) {
+        for (const action of actions) {
+          // Some tools store prompt in action parameters or softwareAgent description
+          const prompt =
+            action.parameters?.prompt ??
+            action.parameters?.description ??
+            action.description;
+          if (typeof prompt === "string" && looksLikePrompt(prompt)) {
+            return { text: prompt.trim(), source: "C2PA Assertion", confidence: "high" };
+          }
+        }
+      }
+      // CreativeWork assertions sometimes carry the prompt
+      if (assertion.label?.includes("creative-work") || assertion.label?.includes("training-mining")) {
+        const desc = assertion.data?.description ?? assertion.data?.prompt;
+        if (typeof desc === "string" && looksLikePrompt(desc)) {
+          return { text: desc.trim(), source: `C2PA (${assertion.label})`, confidence: "high" };
+        }
+      }
+    }
+  }
+
+  // 2. Scan known metadata fields
+  for (const field of PROMPT_FIELDS) {
+    const value = getRawValue(metadata.raw, field.key);
+    if (typeof value === "string" && looksLikePrompt(value)) {
+      // Upgrade confidence if we already know this is AI-generated
+      const confidence = isAiDetected && field.confidence === "low" ? "medium" : field.confidence;
+      return { text: value.trim(), source: field.source, confidence };
+    }
+  }
+
+  return null;
+}
+
+// ─── Human evidence families (for report summary) ────────────────────────────
+
+function humanEvidenceFamilies(metadata: VideoMetadata): string[] {
+  const f = new Set<string>();
+  for (const indicator of HUMAN_INDICATORS) {
+    const val = getRawValue(metadata.raw, indicator.rawKey);
+    if (!val || !indicator.pattern.test(val)) continue;
+    if (/gps|latitude|longitude/i.test(indicator.rawKey)) f.add("gps");
+    else f.add("exif");
+  }
+  return [...f];
 }
 
 // ─── Report Builder ───────────────────────────────────────────────────────────
@@ -224,21 +441,29 @@ export async function buildReport(
 ): Promise<ProvenanceReport> {
   const startMs = Date.now();
 
-  // Run extraction and C2PA check in parallel
-  const [metadata, c2pa] = await Promise.all([
+  const [metadata, c2pa, filesystemObserved, contentSha256] = await Promise.all([
     extractMetadata(filePath),
     checkC2PA(filePath),
+    buildFilesystemObservation(filePath),
+    sha256File(filePath),
   ]);
 
-  // Score every model
+  const c2paTime = c2paSignedAtEntry(c2pa);
+  const metadataDates = [
+    ...(c2paTime ? [c2paTime] : []),
+    ...buildMetadataDateEntries(metadata),
+  ];
+
+  const consistencyWarnings = computeConsistencyWarnings(metadata);
+
+  const evidenceQuality = computeEvidenceQuality(metadata, c2pa);
+
   const scores: ModelScore[] = MODEL_SIGNATURES.map((sig) =>
     matchModel(sig, metadata, c2pa)
   );
 
-  // Score human indicators
   const hScore = humanScore(metadata);
 
-  // Sort by score descending
   const ranked = scores
     .filter((s) => s.score > 0)
     .sort((a, b) => b.score - a.score);
@@ -246,41 +471,69 @@ export async function buildReport(
   const topModel = ranked[0];
   const humanMaxScore = HUMAN_INDICATORS.reduce((a, i) => a + i.weight, 0);
 
-  // Determine verdict
   let verdict: Verdict = "unknown";
   let confidence = 0;
   let detectedModel = "No AI model detected";
   let detectedTool = "Unknown";
   let signals: DetectionSignal[] = [];
   let alternatives: AlternativeModel[] = [];
+  let evidenceSummary: EvidenceSummary = {
+    families: [],
+    familyCount: 0,
+    strongestTagWeight: 0,
+    c2paAnchored: c2pa.present && !!c2pa.issuer,
+  };
 
   const hasC2PA = c2pa.present;
   const humanConfidence = Math.round((hScore / humanMaxScore) * 100);
 
   if (topModel && topModel.score > 0) {
     const sig = MODEL_SIGNATURES.find((s) => s.id === topModel.modelId)!;
-    const rawConfidence = (topModel.score / topModel.maxScore) * 100;
-    confidence = Math.min(
+    const rawConfidence = topModel.maxScore > 0 ? (topModel.score / topModel.maxScore) * 100 : 0;
+    let baseConfidence = Math.min(
       sig.confidence,
       Math.round(rawConfidence * (sig.confidence / 100))
     );
 
     if (hasC2PA) {
-      verdict = "ai-confirmed";
-      confidence = Math.max(confidence, 90);
-    } else if (confidence >= 80) {
-      verdict = "ai-confirmed";
-    } else if (confidence >= 60) {
-      verdict = "ai-probable";
-    } else {
-      verdict = "ai-possible";
+      baseConfidence = Math.max(baseConfidence, 88);
     }
+
+    const meaningfulFamilies = topModel.families.filter((f) => f !== "other");
+    const familyCount = meaningfulFamilies.length;
+    const c2paAnchored =
+      c2pa.present && (!!c2pa.issuer || topModel.families.includes("c2pa"));
+
+    const calibrated = applyCalibration({
+      confidence: baseConfidence,
+      evidenceQuality,
+      hasC2PA,
+      familyCount,
+      strongestTagWeight: topModel.strongestTagWeight,
+    });
+
+    confidence = calibrated.confidence;
+    verdict = pickAiVerdict({
+      confidence,
+      evidenceQuality,
+      hasC2PA,
+      c2paAnchored,
+      familyCount,
+      strongestTagWeight: topModel.strongestTagWeight,
+    });
 
     detectedModel = sig.name;
     detectedTool = sig.company;
-    signals = topModel.signals;
+    signals = [...topModel.signals];
 
-    // Add C2PA signal if present
+    evidenceSummary = {
+      families: meaningfulFamilies,
+      familyCount,
+      strongestTagWeight: topModel.strongestTagWeight,
+      c2paAnchored,
+      calibrationNote: calibrated.calibrationNote,
+    };
+
     if (hasC2PA) {
       signals = [
         {
@@ -292,7 +545,14 @@ export async function buildReport(
       ];
     }
 
-    // Build alternatives from remaining models
+    if (calibrated.calibrationNote) {
+      signals.push({
+        level: "info",
+        text: calibrated.calibrationNote,
+        source: "Calibration",
+      });
+    }
+
     alternatives = ranked
       .slice(1, 4)
       .map((s) => {
@@ -300,28 +560,33 @@ export async function buildReport(
         return {
           name: altSig.name,
           tool: altSig.company,
-          probability: Math.round((s.score / s.maxScore) * altSig.confidence * 0.15),
+          probability: Math.round((s.score / Math.max(s.maxScore, 1)) * altSig.confidence * 0.15),
         };
       })
       .filter((a) => a.probability > 0);
 
-    // Add human option at end
     alternatives.push({
       name: "Human-originated",
       tool: "Camera / NLE",
       probability: Math.max(1, Math.round(humanConfidence * 0.08)),
     });
   } else if (hScore > 0) {
-    // Human indicators present
     verdict = "human";
     confidence = Math.min(95, humanConfidence);
     detectedModel = "No AI model detected";
     detectedTool = "Camera-originated";
 
-    // Build human signals
+    const hf = humanEvidenceFamilies(metadata);
+    evidenceSummary = {
+      families: hf,
+      familyCount: hf.length,
+      strongestTagWeight: 0,
+      c2paAnchored: c2pa.present && !!c2pa.issuer,
+    };
+
     const humanSigs: DetectionSignal[] = [];
     for (const indicator of HUMAN_INDICATORS) {
-      const val = metadata.raw[indicator.rawKey];
+      const val = getRawValue(metadata.raw, indicator.rawKey);
       if (val && indicator.pattern.test(val)) {
         humanSigs.push({
           level: "clear",
@@ -342,10 +607,42 @@ export async function buildReport(
         probability: Math.round((s.score / Math.max(s.maxScore, 1)) * 10),
       };
     });
+  } else {
+    evidenceSummary = {
+      families: [],
+      familyCount: 0,
+      strongestTagWeight: 0,
+      c2paAnchored: c2pa.present && !!c2pa.issuer,
+    };
   }
 
-  // Add no-C2PA signal if AI detected but no manifest
-  if (verdict.startsWith("ai") && !hasC2PA) {
+  const promptBoost =
+    verdict === "ai-confirmed" ||
+    verdict === "ai-probable" ||
+    verdict === "ai-possible" ||
+    verdict === "inconclusive";
+  const detectedPrompt = extractPrompt(metadata, c2pa, promptBoost);
+
+  if (detectedPrompt) {
+    signals.push({
+      level: detectedPrompt.confidence === "high" ? "high" : "med",
+      text: `Generation prompt detected in ${detectedPrompt.source}.`,
+      source: detectedPrompt.source,
+      fieldKey: detectedPrompt.source,
+      fieldValue:
+        detectedPrompt.text.length > 120
+          ? detectedPrompt.text.slice(0, 120) + "…"
+          : detectedPrompt.text,
+    });
+  }
+
+  if (
+    (verdict === "ai-confirmed" ||
+      verdict === "ai-probable" ||
+      verdict === "ai-possible" ||
+      verdict === "inconclusive") &&
+    !hasC2PA
+  ) {
     signals.push({
       level: "med",
       text: "No C2PA manifest present — attribution relies on mutable metadata tags only.",
@@ -353,7 +650,6 @@ export async function buildReport(
     });
   }
 
-  // Add human/negative signal if nothing found
   if (verdict === "unknown") {
     signals = [
       {
@@ -372,11 +668,19 @@ export async function buildReport(
     confidence,
     detectedModel,
     detectedTool,
+    detectedPrompt,
     c2pa,
     metadata,
     signals,
     alternatives,
     analyzedAt: new Date().toISOString(),
     processingMs: Date.now() - startMs,
+    signatureVersion: SIGNATURE_DATABASE_VERSION,
+    evidenceQuality,
+    evidenceSummary,
+    filesystemObserved,
+    metadataDates,
+    contentSha256,
+    consistencyWarnings,
   };
 }

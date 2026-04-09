@@ -1,4 +1,4 @@
-@import "../../node_modules/tailwindcss/index.css";
+@import "tailwindcss";
 
 @theme {
   --color-bg: var(--color-bg);
@@ -10,47 +10,153 @@
   --color-accent: var(--color-accent);
 }
 
+/* IDE-style dark theme (default) — VS Code–inspired */
 :root {
-  --color-bg: #fdfdfd;
-  --color-bg-2: #f4f4f4;
-  --color-text: #1a1a1a;
-  --color-muted: #595959;
-  --color-hint: #8c8c8c;
-  --color-border: #e0e0e0;
-  --color-accent: #1D9E75;
+  --ide-bg: #1e1e1e;
+  --ide-fg: #cccccc;
+  --ide-fg-muted: #858585;
+  --ide-fg-dim: #6a6a6a;
+  --ide-sidebar: #252526;
+  --ide-activity: #333333;
+  --ide-activity-active: #37373d;
+  --ide-titlebar: #3c3c3c;
+  --ide-editor: #1e1e1e;
+  --ide-panel: #181818;
+  --ide-border: #3c3c3c;
+  --ide-tab-bar: #252526;
+  --ide-tab-inactive: #2d2d2d;
+  --ide-tab-active: #1e1e1e;
+  --ide-tab-border-active: #007fd4;
+  --ide-statusbar: #007acc;
+  --ide-statusbar-fg: #ffffff;
+  --ide-list-hover: #2a2d2e;
+  --ide-list-active: #37373d;
+  --ide-selection: #264f78;
+
+  /* Legacy tokens (mapped for existing components) */
+  --color-bg: var(--ide-editor);
+  --color-bg-2: #252526;
+  --color-text: var(--ide-fg);
+  --color-muted: var(--ide-fg-muted);
+  --color-hint: var(--ide-fg-dim);
+  --color-border: var(--ide-border);
+  --color-accent: #3fb950;
 }
 
-@media (prefers-color-scheme: dark) {
+@media (prefers-color-scheme: light) {
   :root {
-    --color-bg: #0a0a0a;
-    --color-bg-2: #141414;
-    --color-text: #f0f0f0;
-    --color-muted: #999999;
-    --color-hint: #5e5e5e;
-    --color-border: #2e2e2e;
-    --color-accent: #1D9E75;
+    --ide-bg: #f3f3f3;
+    --ide-fg: #1a1a1a;
+    --ide-fg-muted: #616161;
+    --ide-fg-dim: #767676;
+    --ide-sidebar: #f3f3f3;
+    --ide-activity: #ececec;
+    --ide-activity-active: #e0e0e0;
+    --ide-titlebar: #dddddd;
+    --ide-editor: #ffffff;
+    --ide-panel: #fafafa;
+    --ide-border: #e0e0e0;
+    --ide-tab-bar: #f3f3f3;
+    --ide-tab-inactive: #ececec;
+    --ide-tab-active: #ffffff;
+    --ide-tab-border-active: #007fd4;
+    --ide-statusbar: #007acc;
+    --ide-statusbar-fg: #ffffff;
+    --ide-list-hover: #e8e8e8;
+    --ide-list-active: #e4e4e4;
+
+    --color-bg: #ffffff;
+    --color-bg-2: #f5f5f5;
+    --color-text: #1a1a1a;
+    --color-muted: #616161;
+    --color-hint: #8c8c8c;
+    --color-border: #e0e0e0;
+    --color-accent: #1d9e75;
   }
 }
 
+html,
 body {
-  background: var(--color-bg);
-  color: var(--color-text);
-  font-family: Arial, Helvetica, sans-serif;
+  height: 100%;
   margin: 0;
   padding: 0;
   box-sizing: border-box;
 }
 
+body {
+  background: var(--ide-bg);
+  color: var(--ide-fg);
+  font-family: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  overflow: hidden;
+}
+
+.font-mono-ide {
+  font-family: var(--font-geist-mono), ui-monospace, monospace;
+}
+
 @keyframes blink {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0; }
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0;
+  }
 }
 
 @keyframes fade {
-  from { opacity: 0; transform: translateY(8px); }
-  to { opacity: 1; transform: translateY(0); }
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 .animate-fade {
-  animation: fade 0.4s ease-out forwards;
+  animation: fade 0.35s ease-out forwards;
+}
+
+/* IDE-style tabs */
+.ide-tab-strip {
+  display: flex;
+  align-items: stretch;
+  gap: 0;
+  background: var(--ide-tab-bar);
+  border-bottom: 1px solid var(--ide-border);
+  min-height: 35px;
+}
+
+.ide-tab {
+  display: flex;
+  align-items: center;
+  padding: 0 12px;
+  font-size: 12px;
+  font-family: var(--font-geist-mono), ui-monospace, monospace;
+  color: var(--ide-fg-muted);
+  background: var(--ide-tab-inactive);
+  border: none;
+  border-right: 1px solid var(--ide-border);
+  cursor: pointer;
+  white-space: nowrap;
+  max-width: 180px;
+}
+
+.ide-tab:hover {
+  background: var(--ide-list-hover);
+  color: var(--ide-fg);
+}
+
+.ide-tab[data-active="true"] {
+  background: var(--ide-tab-active);
+  color: var(--ide-fg);
+  border-top: 2px solid var(--ide-tab-border-active);
+  padding-top: 0;
+}
+
+.ide-editor-surface {
+  background: var(--ide-editor);
+  border: 1px solid var(--ide-border);
 }

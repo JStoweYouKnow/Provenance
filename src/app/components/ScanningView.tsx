@@ -5,7 +5,10 @@ import { Search } from "lucide-react";
 
 export function ScanningView({ filename }: { filename: string }) {
   return (
-    <div className="animate-fade flex flex-col items-center justify-center p-12 text-center" style={{ minHeight: "260px" }}>
+    <div
+      className="animate-fade flex flex-col items-center justify-center p-12 text-center max-w-xl mx-auto"
+      style={{ minHeight: "280px" }}
+    >
       <div className="relative mb-6">
         <motion.div
           animate={{ rotate: 360 }}
@@ -16,20 +19,20 @@ export function ScanningView({ filename }: { filename: string }) {
           <Search size={24} />
         </motion.div>
       </div>
-      
-      <p className="text-[15px] font-medium mb-1" style={{ color: "var(--color-text)" }}>
-        Analyzing video provenance...
+
+      <p className="text-[13px] font-medium mb-1 font-mono-ide" style={{ color: "var(--ide-fg)" }}>
+        Analyzing video provenance…
       </p>
-      <p className="text-[13px] break-all max-w-sm" style={{ color: "var(--color-muted)" }}>
+      <p className="text-[12px] break-all max-w-sm font-mono-ide" style={{ color: "var(--ide-fg-muted)" }}>
         {filename}
       </p>
 
-      <div className="mt-8 w-48 h-1 rounded-full overflow-hidden" style={{ background: "var(--color-border)" }}>
+      <div className="mt-8 w-56 h-1 rounded-full overflow-hidden" style={{ background: "var(--ide-border)" }}>
         <motion.div
           animate={{ x: ["-100%", "100%"] }}
           transition={{ repeat: Infinity, duration: 1.5, ease: "linear" }}
           className="h-full w-1/2 rounded-full"
-          style={{ background: "var(--color-accent)" }}
+          style={{ background: "var(--ide-tab-border-active)" }}
         />
       </div>
     </div>
