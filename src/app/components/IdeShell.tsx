@@ -8,6 +8,8 @@ type IdeShellProps = {
   children: ReactNode;
   sidebar: ReactNode;
   title?: string;
+  /** Extra controls in the title bar (e.g. auth). */
+  titleBarRight?: ReactNode;
   statusLeft?: string;
   statusRight?: string;
   /** Show narrow activity bar (IDE default) */
@@ -28,6 +30,7 @@ export function IdeShell({
   children,
   sidebar,
   title = "Provenance",
+  titleBarRight,
   statusLeft,
   statusRight,
   showActivity = true,
@@ -62,7 +65,8 @@ export function IdeShell({
           {title}
         </span>
         <div className="flex-1" />
-        <span className="text-[11px] font-mono" style={{ color: "var(--ide-fg-dim)" }}>
+        {titleBarRight}
+        <span className="text-[11px] font-mono shrink-0" style={{ color: "var(--ide-fg-dim)" }}>
           Browser
         </span>
       </header>

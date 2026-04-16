@@ -8,6 +8,7 @@ const SECTIONS: { tab: ReportTab; label: string }[] = [
   { tab: "metadata", label: "Metadata" },
   { tab: "c2pa", label: "C2PA" },
   { tab: "timeline", label: "Timeline" },
+  { tab: "compliance", label: "Compliance" },
 ];
 
 export function PanelSidebar({
@@ -49,7 +50,7 @@ export function PanelSidebar({
         })}
         {!hasReport && (
           <p className="px-2 pt-2 text-[11px] leading-relaxed" style={{ color: "var(--ide-fg-muted)" }}>
-            Open a report to jump between Summary, Metadata, C2PA, and Timeline.
+            Open a report to jump between Summary, Metadata, C2PA, Timeline, and Compliance.
           </p>
         )}
       </div>

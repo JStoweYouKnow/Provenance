@@ -1,7 +1,7 @@
 import type { ModelSignature } from "./types";
 
 /** Bump when tags, weights, or model list change (logged on each report for reproducibility). */
-export const SIGNATURE_DATABASE_VERSION = "1.0.0";
+export const SIGNATURE_DATABASE_VERSION = "1.2.0";
 
 /**
  * MODEL SIGNATURE DATABASE
@@ -90,6 +90,20 @@ export const MODEL_SIGNATURES: ModelSignature[] = [
       },
       {
         field: "raw",
+        rawKey: "XMP:Creator",
+        pattern: /runway gen-?3/i,
+        weight: 9,
+        description: "XMP:Creator field explicitly brands as Runway Gen-3",
+      },
+      {
+        field: "raw",
+        rawKey: "XMP:Source",
+        pattern: /runway ml/i,
+        weight: 8,
+        description: "XMP:Source field identifies Runway ML origin",
+      },
+      {
+        field: "raw",
         rawKey: "QuickTime:Software",
         pattern: /runway\/3/i,
         weight: 9,
@@ -136,6 +150,20 @@ export const MODEL_SIGNATURES: ModelSignature[] = [
       },
       {
         field: "raw",
+        rawKey: "XMP:Creator",
+        pattern: /runway gen-?2/i,
+        weight: 9,
+        description: "XMP:Creator field brands as Runway Gen-2",
+      },
+      {
+        field: "raw",
+        rawKey: "XMP:Source",
+        pattern: /runway ml/i,
+        weight: 8,
+        description: "XMP:Source identifies Runway ML origin",
+      },
+      {
+        field: "raw",
         rawKey: "QuickTime:Software",
         pattern: /runway\/2/i,
         weight: 9,
@@ -161,6 +189,20 @@ export const MODEL_SIGNATURES: ModelSignature[] = [
       },
       {
         field: "raw",
+        rawKey: "XMP:Creator",
+        pattern: /klingai/i,
+        weight: 9,
+        description: "XMP:Creator field brands as KlingAI",
+      },
+      {
+        field: "raw",
+        rawKey: "XMP:Source",
+        pattern: /klingai/i,
+        weight: 8,
+        description: "XMP:Source identifies Kling as the origin",
+      },
+      {
+        field: "raw",
         rawKey: "Container:Comment",
         pattern: /kling-video/i,
         weight: 9,
@@ -172,6 +214,20 @@ export const MODEL_SIGNATURES: ModelSignature[] = [
         pattern: /klingai/i,
         weight: 8,
         description: "EXIF Software field identifies KlingAI",
+      },
+      {
+        field: "raw",
+        rawKey: "QuickTime:Software",
+        pattern: /klingai/i,
+        weight: 7,
+        description: "QuickTime software atom identifies KlingAI",
+      },
+      {
+        field: "raw",
+        rawKey: "XMP:Description",
+        pattern: /kling/i,
+        weight: 5,
+        description: "XMP description references Kling",
       },
       {
         field: "raw",
@@ -264,6 +320,20 @@ export const MODEL_SIGNATURES: ModelSignature[] = [
       },
       {
         field: "raw",
+        rawKey: "XMP:Creator",
+        pattern: /google veo|deepmind veo/i,
+        weight: 9,
+        description: "XMP:Creator field brands as Google Veo",
+      },
+      {
+        field: "raw",
+        rawKey: "XMP:Source",
+        pattern: /google deepmind|veo/i,
+        weight: 8,
+        description: "XMP:Source identifies Google DeepMind or Veo origin",
+      },
+      {
+        field: "raw",
         rawKey: "EXIF:Software",
         pattern: /veo\/[12]/i,
         weight: 9,
@@ -271,10 +341,24 @@ export const MODEL_SIGNATURES: ModelSignature[] = [
       },
       {
         field: "raw",
+        rawKey: "QuickTime:Software",
+        pattern: /veo/i,
+        weight: 7,
+        description: "QuickTime software atom references Veo",
+      },
+      {
+        field: "raw",
         rawKey: "XMP:Rights",
         pattern: /google llc/i,
         weight: 5,
         description: "XMP rights field claims Google copyright",
+      },
+      {
+        field: "raw",
+        rawKey: "XMP:Description",
+        pattern: /veo/i,
+        weight: 5,
+        description: "XMP description references Veo",
       },
     ],
   },
@@ -315,23 +399,51 @@ export const MODEL_SIGNATURES: ModelSignature[] = [
       {
         field: "raw",
         rawKey: "XMP:CreatorTool",
-        pattern: /luma dream machine|luma ai/i,
+        pattern: /luma (dream machine|ai)/i,
         weight: 10,
-        description: "XMP:CreatorTool identifies Luma Dream Machine",
+        description: "XMP:CreatorTool identifies Luma Labs software",
+      },
+      {
+        field: "raw",
+        rawKey: "XMP:Creator",
+        pattern: /luma ai/i,
+        weight: 9,
+        description: "XMP:Creator field explicitly names Luma AI",
+      },
+      {
+        field: "raw",
+        rawKey: "XMP:Source",
+        pattern: /luma ai|dream machine/i,
+        weight: 8,
+        description: "XMP:Source field identifies Luma as the origin",
       },
       {
         field: "raw",
         rawKey: "EXIF:Software",
-        pattern: /luma\/[0-9]/i,
+        pattern: /luma\/[0-9]|lumaai/i,
         weight: 8,
-        description: "EXIF Software contains Luma version string",
+        description: "EXIF Software contains Luma version or identifier",
+      },
+      {
+        field: "raw",
+        rawKey: "QuickTime:Software",
+        pattern: /luma/i,
+        weight: 7,
+        description: "QuickTime software atom contains Luma reference",
       },
       {
         field: "raw",
         rawKey: "Container:Comment",
-        pattern: /luma-generated/i,
+        pattern: /luma-generated|made with luma/i,
         weight: 7,
-        description: "Container comment field contains luma-generated marker",
+        description: "Container comment field contains Luma-specific marker",
+      },
+      {
+        field: "raw",
+        rawKey: "XMP:Description",
+        pattern: /luma dream machine/i,
+        weight: 6,
+        description: "XMP:Description field references Luma Dream Machine",
       },
     ],
   },
@@ -353,6 +465,387 @@ export const MODEL_SIGNATURES: ModelSignature[] = [
       },
     ],
   },
+
+  // ─── Runway Gen-3 Turbo ───────────────────────────────────────────────────
+  {
+    id: "runway-gen3-turbo",
+    name: "Runway Gen-3 Turbo",
+    shortName: "Gen-3 Turbo",
+    company: "Runway ML",
+    confidence: 86,
+    tags: [
+      {
+        field: "raw",
+        rawKey: "XMP:CreatorTool",
+        pattern: /runway gen-?3.*turbo/i,
+        weight: 10,
+        description: "XMP:CreatorTool identifies Runway Gen-3 Turbo",
+      },
+      {
+        field: "raw",
+        rawKey: "QuickTime:Software",
+        pattern: /runway\/3.*turbo/i,
+        weight: 9,
+        description: "QuickTime software atom identifies Runway/3 Turbo build",
+      },
+      {
+        field: "raw",
+        rawKey: "XMP:Source",
+        pattern: /runway ml/i,
+        weight: 7,
+        description: "XMP:Source identifies Runway ML origin",
+      },
+      {
+        field: "raw",
+        rawKey: "IPTC:SpecialInstructions",
+        pattern: /synthetic-media/i,
+        weight: 4,
+        description: "IPTC special instructions flag synthetic media",
+      },
+    ],
+  },
+
+  // ─── Runway Gen-4 ─────────────────────────────────────────────────────────
+  {
+    id: "runway-gen4",
+    name: "Runway Gen-4",
+    shortName: "Gen-4",
+    company: "Runway ML",
+    confidence: 88,
+    tags: [
+      {
+        field: "raw",
+        rawKey: "XMP:CreatorTool",
+        pattern: /runway gen-?4/i,
+        weight: 10,
+        description: "XMP:CreatorTool identifies Runway Gen-4",
+      },
+      {
+        field: "raw",
+        rawKey: "QuickTime:Software",
+        pattern: /runway\/4/i,
+        weight: 9,
+        description: "QuickTime software atom identifies Runway/4.x version",
+      },
+      {
+        field: "raw",
+        rawKey: "XMP:Source",
+        pattern: /runway ml/i,
+        weight: 8,
+        description: "XMP:Source identifies Runway ML origin",
+      },
+    ],
+  },
+
+  // ─── Kling 2.0 ────────────────────────────────────────────────────────────
+  {
+    id: "kling-v2",
+    name: "Kling 2.0",
+    shortName: "Kling 2",
+    company: "Kuaishou Technology",
+    confidence: 80,
+    tags: [
+      {
+        field: "raw",
+        rawKey: "XMP:CreatorTool",
+        pattern: /klingai.*v?2|kling.*2\.0/i,
+        weight: 10,
+        description: "XMP:CreatorTool identifies KlingAI v2",
+      },
+      {
+        field: "raw",
+        rawKey: "Container:Comment",
+        pattern: /kling-video.*v?2/i,
+        weight: 9,
+        description: "Container comment identifies Kling v2 marker",
+      },
+      {
+        field: "raw",
+        rawKey: "EXIF:Software",
+        pattern: /klingai.*2|kling.*2\./i,
+        weight: 8,
+        description: "EXIF Software identifies KlingAI 2.x",
+      },
+    ],
+  },
+
+  // ─── CogVideoX (Zhipu AI / THUDM) ────────────────────────────────────────
+  {
+    id: "cogvideox",
+    name: "CogVideoX",
+    shortName: "CogVideoX",
+    company: "Zhipu AI / THUDM",
+    confidence: 76,
+    tags: [
+      {
+        field: "raw",
+        rawKey: "XMP:CreatorTool",
+        pattern: /cogvideo|cogvideox/i,
+        weight: 10,
+        description: "XMP:CreatorTool identifies CogVideoX",
+      },
+      {
+        field: "raw",
+        rawKey: "EXIF:Software",
+        pattern: /cogvideo/i,
+        weight: 8,
+        description: "EXIF Software contains CogVideoX identifier",
+      },
+      {
+        field: "raw",
+        rawKey: "XMP:Source",
+        pattern: /zhipu|thudm/i,
+        weight: 7,
+        description: "XMP:Source identifies Zhipu AI / THUDM origin",
+      },
+    ],
+  },
+
+  // ─── Wan Video (Alibaba DAMO) ─────────────────────────────────────────────
+  {
+    id: "wan-video",
+    name: "Wan Video",
+    shortName: "Wan",
+    company: "Alibaba DAMO Academy",
+    confidence: 74,
+    tags: [
+      {
+        field: "raw",
+        rawKey: "XMP:CreatorTool",
+        pattern: /wan-?video|wanvideo|alibaba wan/i,
+        weight: 10,
+        description: "XMP:CreatorTool identifies Wan Video (Alibaba)",
+      },
+      {
+        field: "raw",
+        rawKey: "EXIF:Software",
+        pattern: /wan-?video|wanx/i,
+        weight: 8,
+        description: "EXIF Software contains Wan Video identifier",
+      },
+      {
+        field: "raw",
+        rawKey: "XMP:Source",
+        pattern: /alibaba|damo/i,
+        weight: 6,
+        description: "XMP:Source identifies Alibaba DAMO origin",
+      },
+    ],
+  },
+
+  // ─── Flux (Black Forest Labs) ─────────────────────────────────────────────
+  {
+    id: "flux",
+    name: "Flux 1.1",
+    shortName: "Flux",
+    company: "Black Forest Labs",
+    confidence: 88,
+    tags: [
+      {
+        field: "raw",
+        rawKey: "XMP:CreatorTool",
+        pattern: /flux[\. ]?(1|schnell|dev|pro|ultra)/i,
+        weight: 10,
+        description: "XMP:CreatorTool identifies Flux model variant",
+      },
+      {
+        field: "raw",
+        rawKey: "EXIF:Software",
+        pattern: /black forest labs|flux\//i,
+        weight: 9,
+        description: "EXIF Software identifies Black Forest Labs / Flux",
+      },
+      {
+        field: "raw",
+        rawKey: "EXIF:UserComment",
+        pattern: /flux/i,
+        weight: 7,
+        description: "EXIF UserComment contains Flux generation marker",
+      },
+      {
+        field: "raw",
+        rawKey: "XMP:Source",
+        pattern: /black forest|bfl\.ml/i,
+        weight: 7,
+        description: "XMP:Source identifies Black Forest Labs origin",
+      },
+    ],
+  },
+
+  // ─── Ideogram 2.0 ─────────────────────────────────────────────────────────
+  {
+    id: "ideogram",
+    name: "Ideogram 2.0",
+    shortName: "Ideogram",
+    company: "Ideogram AI",
+    confidence: 82,
+    tags: [
+      {
+        field: "raw",
+        rawKey: "XMP:CreatorTool",
+        pattern: /ideogram/i,
+        weight: 10,
+        description: "XMP:CreatorTool identifies Ideogram generation",
+      },
+      {
+        field: "raw",
+        rawKey: "EXIF:Software",
+        pattern: /ideogram/i,
+        weight: 9,
+        description: "EXIF Software identifies Ideogram",
+      },
+    ],
+  },
+
+  // ─── Mochi 1 (Genmo) ─────────────────────────────────────────────────────
+  {
+    id: "mochi-1",
+    name: "Mochi 1",
+    shortName: "Mochi",
+    company: "Genmo AI",
+    confidence: 74,
+    tags: [
+      {
+        field: "raw",
+        rawKey: "XMP:CreatorTool",
+        pattern: /mochi.?1|genmo/i,
+        weight: 10,
+        description: "XMP:CreatorTool identifies Mochi 1 / Genmo",
+      },
+      {
+        field: "raw",
+        rawKey: "EXIF:Software",
+        pattern: /genmo/i,
+        weight: 8,
+        description: "EXIF Software identifies Genmo",
+      },
+    ],
+  },
+
+  // ─── HiDream-I1 ───────────────────────────────────────────────────────────
+  {
+    id: "hidream",
+    name: "HiDream-I1",
+    shortName: "HiDream",
+    company: "HiDream.ai",
+    confidence: 76,
+    tags: [
+      {
+        field: "raw",
+        rawKey: "XMP:CreatorTool",
+        pattern: /hidream/i,
+        weight: 10,
+        description: "XMP:CreatorTool identifies HiDream generation",
+      },
+      {
+        field: "raw",
+        rawKey: "EXIF:Software",
+        pattern: /hidream/i,
+        weight: 8,
+        description: "EXIF Software identifies HiDream",
+      },
+    ],
+  },
+  
+  // ─── Midjourney ───────────────────────────────────────────────────────────
+  {
+    id: "midjourney",
+    name: "Midjourney",
+    shortName: "Midjourney",
+    company: "Midjourney, Inc.",
+    confidence: 96,
+    tags: [
+      {
+        field: "raw",
+        rawKey: "XMP:CreatorTool",
+        pattern: /midjourney/i,
+        weight: 10,
+        description: "XMP:CreatorTool identifies Midjourney generation",
+      },
+      {
+        field: "raw",
+        rawKey: "XMP:Software",
+        pattern: /midjourney/i,
+        weight: 10,
+        description: "XMP:Software identifies Midjourney generation",
+      },
+    ],
+  },
+
+  // ─── DALL-E 3 ─────────────────────────────────────────────────────────────
+  {
+    id: "dalle-3",
+    name: "DALL-E 3",
+    shortName: "DALL-E",
+    company: "OpenAI",
+    confidence: 94,
+    tags: [
+      {
+        field: "raw",
+        rawKey: "XMP:CreatorTool",
+        pattern: /dall-e/i,
+        weight: 10,
+        description: "XMP:CreatorTool identifies DALL-E generation",
+      },
+      {
+        field: "raw",
+        rawKey: "C2PA:Issuer",
+        pattern: /openai/i,
+        weight: 9,
+        description: "C2PA manifest cryptographically signed by OpenAI",
+      },
+    ],
+  },
+
+  // ─── Adobe Firefly ────────────────────────────────────────────────────────
+  {
+    id: "adobe-firefly",
+    name: "Adobe Firefly",
+    shortName: "Firefly",
+    company: "Adobe",
+    confidence: 92,
+    tags: [
+      {
+        field: "raw",
+        rawKey: "XMP:CreatorTool",
+        pattern: /adobe firefly/i,
+        weight: 10,
+        description: "XMP:CreatorTool identifies Adobe Firefly",
+      },
+      {
+        field: "raw",
+        rawKey: "C2PA:Issuer",
+        pattern: /adobe/i,
+        weight: 10,
+        description: "C2PA manifest cryptographically signed by Adobe",
+      },
+    ],
+  },
+
+  // ─── Stable Diffusion ─────────────────────────────────────────────────────
+  {
+    id: "stable-diffusion",
+    name: "Stable Diffusion",
+    shortName: "SD",
+    company: "Stability AI / Open Source",
+    confidence: 85,
+    tags: [
+      {
+        field: "raw",
+        rawKey: "EXIF:Software",
+        pattern: /stable diffusion/i,
+        weight: 9,
+        description: "EXIF Software identified as Stable Diffusion",
+      },
+      {
+        field: "raw",
+        rawKey: "EXIF:UserComment",
+        pattern: /stable diffusion/i,
+        weight: 8,
+        description: "EXIF UserComment contains Stable Diffusion markers",
+      },
+    ],
+  },
 ];
 
 /**
@@ -360,13 +853,44 @@ export const MODEL_SIGNATURES: ModelSignature[] = [
  * the video was NOT AI-generated.
  */
 export const HUMAN_INDICATORS = [
-  { rawKey: "EXIF:Make", pattern: /sony|canon|nikon|apple|dji|gopro|fujifilm|panasonic|blackmagic|red digital/i, weight: 9 },
+  // Camera manufacturers (consumer + professional cinema)
+  {
+    rawKey: "EXIF:Make",
+    pattern: /sony|canon|nikon|apple|dji|gopro|fujifilm|panasonic|blackmagic|red digital|arri|leica|olympus|hasselblad|phase one|sigma/i,
+    weight: 9,
+  },
   { rawKey: "EXIF:Model", pattern: /[a-z]{2,}-?[a-z0-9]{2,}/i, weight: 7 },
+  // GPS coordinates are essentially impossible in AI output
   { rawKey: "GPS:Latitude", pattern: /.+/, weight: 8 },
   { rawKey: "GPS:Longitude", pattern: /.+/, weight: 8 },
-  { rawKey: "EXIF:Software", pattern: /final cut|premiere|davinci|avid|fcpx|resolve/i, weight: 6 },
-  { rawKey: "QuickTime:Software", pattern: /final cut|premiere|davinci|avid/i, weight: 6 },
-  { rawKey: "XMP:CreatorTool", pattern: /final cut|premiere|davinci|avid|resolve/i, weight: 7 },
+  // Professional NLE / post-production software
+  {
+    rawKey: "EXIF:Software",
+    pattern: /final cut|premiere|davinci resolve|davinci|avid|fcpx|resolve|capcut|inshot|instagram|media composer|vegas pro|kdenlive|lightworks/i,
+    weight: 6,
+  },
+  {
+    rawKey: "QuickTime:Software",
+    pattern: /final cut|premiere|davinci|avid|capcut|inshot|instagram|media composer|compressor/i,
+    weight: 6,
+  },
+  {
+    rawKey: "XMP:CreatorTool",
+    pattern: /final cut|premiere|davinci|avid|resolve|capcut|inshot|instagram|media encoder|media composer/i,
+    weight: 7,
+  },
+  // ProRes codec ID is exclusive to Apple/professional workflows
+  { rawKey: "QuickTime:CompressorID", pattern: /apcn|apch|apco|ap4h|apcs/i, weight: 8 },
+  // ARRI-specific metadata
+  { rawKey: "QuickTime:Model", pattern: /arri|alexa|amira/i, weight: 9 },
+  // RED camera metadata
+  { rawKey: "EXIF:Model", pattern: /RED ONE|RED EPIC|WEAPON|MONSTRO|HELIUM|GEMINI|KOMODO|V-RAPTOR/i, weight: 9 },
+  // Blackmagic sensor data
+  { rawKey: "QuickTime:Make", pattern: /blackmagic/i, weight: 9 },
+  { rawKey: "QuickTime:Model", pattern: /blackmagic|ursa|pocket cinema|bmpcc/i, weight: 9 },
+  // Camera serial numbers appear only in real hardware
+  { rawKey: "EXIF:BodySerialNumber", pattern: /.{4,}/, weight: 8 },
+  { rawKey: "MakerNotes:SerialNumber", pattern: /.{4,}/, weight: 8 },
 ];
 
 export function findModelById(id: string): ModelSignature | undefined {

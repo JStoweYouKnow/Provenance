@@ -8,15 +8,20 @@
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "sbom": "npm ls --all --json > sbom-npm-ls.json && echo 'Wrote sbom-npm-ls.json (lockfile-derived inventory; add CycloneDX in CI if required).'"
   },
   "dependencies": {
+    "@upstash/ratelimit": "^2.0.8",
+    "@upstash/redis": "^1.37.0",
+    "@vercel/blob": "^2.3.3",
     "c2pa-node": "^0.5.26",
     "clsx": "^2.1.1",
     "exiftool-vendored": "^35.14.0",
     "framer-motion": "^12.38.0",
     "lucide-react": "^0.577.0",
     "next": "16.2.1",
+    "next-auth": "^5.0.0-beta.31",
     "react": "19.2.4",
     "react-dom": "19.2.4",
     "react-dropzone": "^15.0.0",

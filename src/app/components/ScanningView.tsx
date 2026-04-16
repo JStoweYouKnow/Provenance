@@ -21,7 +21,7 @@ export function ScanningView({ filename }: { filename: string }) {
       </div>
 
       <p className="text-[13px] font-medium mb-1 font-mono-ide" style={{ color: "var(--ide-fg)" }}>
-        Analyzing video provenance…
+        Analyzing media provenance…
       </p>
       <p className="text-[12px] break-all max-w-sm font-mono-ide" style={{ color: "var(--ide-fg-muted)" }}>
         {filename}

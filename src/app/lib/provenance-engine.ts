@@ -2,7 +2,7 @@
  * PROVENANCE ENGINE
  *
  * Orchestrates metadata extraction, C2PA parsing, and model matching to
- * produce a ProvenanceReport for a given video file path.
+ * produce a ProvenanceReport for a given media file path.
  *
  * Architecture:
  *   extractMetadata()  → VideoMetadata (via exiftool)
@@ -13,7 +13,7 @@
 
 import type {
   ProvenanceReport,
-  VideoMetadata,
+  MediaMetadata,
   C2PAManifest,
   DetectionSignal,
   DetectedPrompt,
@@ -39,6 +39,76 @@ import { computeConsistencyWarnings } from "./provenance-consistency";
 export { getRawValue } from "./metadata-keys";
 export { computeEvidenceQuality } from "./evidence-quality";
 
+const CREATIVE_TOOL_PATTERNS = [
+  { name: "Adobe Photoshop", patterns: [/photoshop/i] },
+  { name: "Adobe Premiere Pro", patterns: [/premiere/i] },
+  { name: "Adobe After Effects", patterns: [/after effects/i] },
+  { name: "Adobe Audition", patterns: [/audition/i] },
+  { name: "Final Cut Pro", patterns: [/final cut|fcpx/i] },
+  { name: "DaVinci Resolve", patterns: [/davinci|resolve/i] },
+  { name: "Avid Media Composer", patterns: [/avid|media composer/i] },
+  { name: "Adobe Lightroom", patterns: [/lightroom/i] },
+  { name: "Adobe Bridge", patterns: [/adobe bridge/i] },
+  { name: "CapCut", patterns: [/capcut/i] },
+  { name: "InShot", patterns: [/inshot/i] },
+  { name: "Canva", patterns: [/canva/i] },
+  { name: "Instagram", patterns: [/instagram/i] },
+  { name: "TikTok", patterns: [/tiktok/i] },
+  { name: "Snapchat", patterns: [/snapchat/i] },
+];
+
+function detectEditingTools(raw: Record<string, string>, tags: any): string[] {
+  const detected = new Set<string>();
+
+  // 1. Scan specific high-confidence keys
+  const keysToScan = [
+    "CreatorTool",
+    "XMP:CreatorTool",
+    "Software",
+    "EXIF:Software",
+    "QuickTime:Software",
+    "HandlerDescription",
+    "Encoder",
+    "XMP-xmp:CreatorTool",
+  ];
+
+  for (const key of keysToScan) {
+    const val = getRawValue(raw, key);
+    if (!val) continue;
+    for (const tool of CREATIVE_TOOL_PATTERNS) {
+      if (tool.patterns.some((p) => p.test(val))) {
+        detected.add(tool.name);
+      }
+    }
+  }
+
+  // 2. Scan XMP History (if present as structure)
+  if (tags.History && Array.isArray(tags.History)) {
+    for (const entry of tags.History) {
+      const agent = entry.SoftwareAgent || entry.softwareAgent;
+      if (typeof agent === "string") {
+        for (const tool of CREATIVE_TOOL_PATTERNS) {
+          if (tool.patterns.some((p) => p.test(agent))) {
+            detected.add(tool.name);
+          }
+        }
+      }
+    }
+  }
+
+  // 3. Fallback: Scan ALL raw values for tool names if set is empty (very broad)
+  if (detected.size === 0) {
+    const allValues = Object.values(raw).join(" ");
+    for (const tool of CREATIVE_TOOL_PATTERNS) {
+      if (tool.patterns.some((p) => p.test(allValues))) {
+        detected.add(tool.name);
+      }
+    }
+  }
+
+  return [...detected];
+}
+
 function maxScoreForModel(modelSig: ModelSignature): number {
   const byKey = new Map<string, number>();
   for (const t of modelSig.tags) {
@@ -52,7 +122,7 @@ function maxScoreForModel(modelSig: ModelSignature): number {
 
 // ─── Metadata Extraction ──────────────────────────────────────────────────────
 
-export async function extractMetadata(filePath: string): Promise<VideoMetadata> {
+export async function extractMetadata(filePath: string): Promise<MediaMetadata> {
   // Dynamically import exiftool to avoid bundler issues
   const { ExifTool } = await import("exiftool-vendored");
   const exiftool = new ExifTool({ taskTimeoutMillis: 15000 });
@@ -153,6 +223,7 @@ export async function extractMetadata(filePath: string): Promise<VideoMetadata> 
       containerTitle: get("Title"),
       containerComment: get("Comment"),
       containerEncoder: get("Encoder"),
+      editingTools: detectEditingTools(raw, tags),
 
       technical,
       raw,
@@ -239,7 +310,7 @@ interface ModelScore {
 
 function matchModel(
   modelSig: typeof MODEL_SIGNATURES[0],
-  metadata: VideoMetadata,
+  metadata: MediaMetadata,
   c2pa: C2PAManifest
 ): ModelScore {
   const rawWithC2PA: Record<string, string> = {
@@ -305,7 +376,7 @@ function matchModel(
   };
 }
 
-function humanScore(metadata: VideoMetadata): number {
+function humanScore(metadata: MediaMetadata): number {
   let score = 0;
   for (const indicator of HUMAN_INDICATORS) {
     const val = getRawValue(metadata.raw, indicator.rawKey);
@@ -335,7 +406,7 @@ const PROMPT_FIELDS: { key: string; confidence: DetectedPrompt["confidence"]; so
   // ImageDescription is another common EXIF field for prompts
   { key: "ImageDescription", confidence: "medium", source: "EXIF:ImageDescription" },
   { key: "EXIF:ImageDescription", confidence: "medium", source: "EXIF:ImageDescription" },
-  // ID3 comment (MP4/video containers)
+  // ID3 comment (media containers)
   { key: "ID3:Comment", confidence: "medium", source: "ID3:Comment" },
   { key: "Comment", confidence: "low", source: "Container:Comment" },
   { key: "Container:Comment", confidence: "low", source: "Container:Comment" },
@@ -375,7 +446,7 @@ function looksLikePrompt(text: string): boolean {
 }
 
 function extractPrompt(
-  metadata: VideoMetadata,
+  metadata: MediaMetadata,
   c2pa: C2PAManifest,
   isAiDetected: boolean,
 ): DetectedPrompt | null {
@@ -421,7 +492,7 @@ function extractPrompt(
 
 // ─── Human evidence families (for report summary) ────────────────────────────
 
-function humanEvidenceFamilies(metadata: VideoMetadata): string[] {
+function humanEvidenceFamilies(metadata: MediaMetadata): string[] {
   const f = new Set<string>();
   for (const indicator of HUMAN_INDICATORS) {
     const val = getRawValue(metadata.raw, indicator.rawKey);
@@ -634,6 +705,17 @@ export async function buildReport(
           ? detectedPrompt.text.slice(0, 120) + "…"
           : detectedPrompt.text,
     });
+  }
+  
+  // 3. Highlight mobile apps and editing tools
+  if (metadata.editingTools && metadata.editingTools.length > 0) {
+    for (const tool of metadata.editingTools) {
+      signals.push({
+        level: "info",
+        text: `Video processed/edited with ${tool}.`,
+        source: "Digital Processing",
+      });
+    }
   }
 
   if (

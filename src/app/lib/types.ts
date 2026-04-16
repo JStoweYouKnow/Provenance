@@ -16,7 +16,7 @@ export interface TechnicalProfile {
   fieldOrder?: string;
 }
 
-export interface VideoMetadata {
+export interface MediaMetadata {
   container?: string;
   codec?: string;
   audioCodec?: string;
@@ -55,8 +55,12 @@ export interface VideoMetadata {
   containerComment?: string;
   containerEncoder?: string;
 
+  editingTools?: string[];
   raw: Record<string, string>;
 }
+
+/** Alias for historical imports; prefer `MediaMetadata`. */
+export type VideoMetadata = MediaMetadata;
 
 export interface C2PAValidationEntry {
   code: string;
@@ -161,13 +165,15 @@ export interface ProvenanceReport {
   filename: string;
   fileSize: string;
   mimeType: string;
+  /** Studio production / job name supplied by the caller at analysis time. */
+  projectName?: string;
   verdict: Verdict;
   confidence: number;
   detectedModel: string;
   detectedTool: string;
   detectedPrompt: DetectedPrompt | null;
   c2pa: C2PAManifest;
-  metadata: VideoMetadata;
+  metadata: MediaMetadata;
   signals: DetectionSignal[];
   alternatives: AlternativeModel[];
   analyzedAt: string;
@@ -190,6 +196,8 @@ export interface AnalyzeResponse {
   success: boolean;
   report?: ProvenanceReport;
   error?: string;
+  /** Present on error responses in non-production builds for support correlation. */
+  requestId?: string;
 }
 
 export interface ModelTag {

@@ -23,6 +23,7 @@
 # misc
 .DS_Store
 *.pem
+sbom-npm-ls.json
 
 # debug
 npm-debug.log*
